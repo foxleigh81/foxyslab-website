@@ -11,9 +11,9 @@ thumbnail: "/images/blog/ha-alert-light/thumbnail.webp"
 videoIds: ["s1Bj5AT2YnA", "_XtNBIiCFZc"]
 ---
 
-I'm getting a kitten, and kittens are fearless and terrible at judging risk. My biggest worry is the toilet: leave a bathroom door open and a kitten can climb in and drown.
+I'm getting a kitten, and kittens are fearless and terrible at judging risk. My biggest worry is the toilet: leave the bathroom door open and a kitten can climb in and drown.
 
-So the bathroom doors need to stay shut. Home Assistant already knows when one has been left open. What I needed was an alert I can't ignore: a lamp that flashes and beeps until I go and close the door.
+So the bathroom door needs to stay shut. Home Assistant already knows when it's been left open. What I needed was an alert I can't ignore: a lamp that flashes and beeps until I go and close the door.
 
 This is it: a small ESPHome light that glows, pulses and beeps when Home Assistant needs my attention, and goes quiet once I've dealt with it. I started building it on my first live stream, [Foxy's Lab Live - the first one! Let's build a weird little cat lamp!](https://www.youtube.com/watch?v=s1Bj5AT2YnA), and I'm finishing it on Saturday 12 December in [Foxy's Lab Live - Let's build a weird little cat lamp!](https://www.youtube.com/watch?v=_XtNBIiCFZc)
 
@@ -199,16 +199,16 @@ button:
   - platform: template
     name: Test beep quiet
     on_press:
-      - speaker.volume_set: 15%
+      - lambda: "id(beeper).set_gain(0.15f);"
       - rtttl.play: "beep:d=16,o=6,b=200:c"
   - platform: template
     name: Test beep loud
     on_press:
-      - speaker.volume_set: 100%
+      - lambda: "id(beeper).set_gain(1.0f);"
       - rtttl.play: "beep:d=16,o=6,b=200:c"
 ```
 
-**Both beeps the same volume?** The rising-volume effect won't work with your hardware. Everything else still does: just send `ramp: 0` in your alerts for a constant volume.
+**Both beeps the same volume?** Check that each button sets the volume with `id(beeper).set_gain(...)`, not `speaker.volume_set`. RTTTL resets the speaker to its own `gain` every time it plays, so a volume set on the speaker is lost.
 
 **No sound?** Swap the BCLK and LRC wires; it's the most common mix-up.
 
@@ -319,7 +319,7 @@ script:
           condition:
             lambda: "return id(alert_active);"
           then:
-            - speaker.volume_set: !lambda "return id(alert_vol);"
+            - lambda: "id(beeper).set_gain(id(alert_vol));"
             - rtttl.stop
             - rtttl.play: !lambda "return id(alert_tune);"
             - delay: !lambda "return id(alert_interval);"
@@ -377,9 +377,14 @@ api:
                   effect: None
                   transition_length: 0s
               - delay: 1s
-              - light.turn_off:
-                  id: status_led
-                  transition_length: 1s
+              # skip the fade if a new alert started during the delay
+              - if:
+                  condition:
+                    lambda: "return !id(alert_active);"
+                  then:
+                    - light.turn_off:
+                        id: status_led
+                        transition_length: 1s
 ```
 
 ### Beep tunes
@@ -510,7 +515,7 @@ Mount the board and amp with double-sided foam tape, glue the speaker in place b
 | Wrong colours               | LED legs in a different order     | Swap the GPIO numbers in the `output:` section     |
 | LED barely lights           | Common-anode LED wired as cathode | Long leg to 3.3 V, `inverted: true` on the outputs |
 | No sound                    | BCLK and LRC swapped              | Swap GPIO 6 and 7 in the config, or the wires      |
-| Volume never changes        | Volume control not supported      | Use `ramp: 0` for a constant volume                |
+| Volume never changes        | Volume set on the speaker         | Use `id(beeper).set_gain()` before `rtttl.play`    |
 | Reboots when it beeps       | Weak USB supply                   | Use a 5 V / 1 A charger, not a laptop port         |
 | Alert never clears          | Clear trigger not firing          | Check the automation trace in Home Assistant       |
 
