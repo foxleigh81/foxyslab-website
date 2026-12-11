@@ -1,7 +1,7 @@
 ---
 title: "Build a Home Assistant Alert Light"
 description: "A small ESPHome light that glows, pulses and beeps when Home Assistant needs your attention, and goes quiet once you've dealt with it. Every part, every wire and every line of config, from the cat lamp I'm building live on stream."
-publishedAt: 2026-12-12
+publishedAt: 2026-12-11
 tags: ["home-assistant", "esphome", "esp32", "diy", "live-stream"]
 category: "tutorials"
 status: "published"
