@@ -6,16 +6,18 @@ tags: ["home-assistant", "esphome", "esp32", "diy", "live-stream"]
 category: "tutorials"
 status: "published"
 featured: false
+heroImage: "/images/blog/ha-alert-light/hero.webp"
+thumbnail: "/images/blog/ha-alert-light/thumbnail.webp"
 videoIds: ["s1Bj5AT2YnA", "_XtNBIiCFZc"]
 ---
 
-I'm about to get a kitten. And as anyone who has ever met a kitten will tell you, they are tiny, fearless and catastrophically bad at judging risk. The one that keeps me up at night is the toilet. Leave a bathroom door open and a curious kitten will go exploring, and I'm terrified mine will end up in the toilet bowl and drown.
+I'm getting a kitten, and kittens are fearless and terrible at judging risk. My biggest worry is the toilet: leave a bathroom door open and a kitten can climb in and drown.
 
-So the bathroom doors need to stay shut. My smart home already knows when a door has been left open. What I wanted was something that tells me in a way I can't ignore: a lamp that flashes and beeps until I go and close the door.
+So the bathroom doors need to stay shut. Home Assistant already knows when one has been left open. What I needed was an alert I can't ignore: a lamp that flashes and beeps until I go and close the door.
 
-That's what this is: a small ESPHome light that glows, pulses and beeps when Home Assistant needs my attention, and goes quiet once I've dealt with it. I built it live on my very first stream, [Foxy's Lab Live - the first one! Let's build a weird little cat lamp!](https://www.youtube.com/watch?v=s1Bj5AT2YnA), which went about as smoothly as you'd expect for a first stream (the USB gremlins came out to play, and the wiring diagram I started with turned out to be wrong). We didn't get it finished on the night, so I'm picking it back up on Saturday 12 December in [Foxy's Lab Live - Let's build a weird little cat lamp!](https://www.youtube.com/watch?v=_XtNBIiCFZc)
+This is it: a small ESPHome light that glows, pulses and beeps when Home Assistant needs my attention, and goes quiet once I've dealt with it. I started building it on my first live stream, [Foxy's Lab Live - the first one! Let's build a weird little cat lamp!](https://www.youtube.com/watch?v=s1Bj5AT2YnA), and I'm finishing it on Saturday 12 December in [Foxy's Lab Live - Let's build a weird little cat lamp!](https://www.youtube.com/watch?v=_XtNBIiCFZc)
 
-This post is the written version: every part, every wire and every line of config, so you can copy it rather than squint at a video. If you'd rather watch it come together (warts and all), the streams are the place for that.
+This post is the written version, with every part, every wire and every line of config.
 
 ## What you'll build
 
