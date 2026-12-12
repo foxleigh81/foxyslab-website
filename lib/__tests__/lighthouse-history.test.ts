@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   failedImages,
+  failedImagesAcrossRuns,
   latestByPage,
   renderFailedImages,
   toRecord,
@@ -69,7 +70,33 @@ describe("failedImages", () => {
   });
 });
 
+describe("failedImagesAcrossRuns", () => {
+  const clean = lhr({ audits: {} });
+
+  it("keeps a failure that happened in only one run", () => {
+    expect(failedImagesAcrossRuns([clean, lhr(), clean])).toEqual([
+      { url: "https://x/missing.webp", status: 404, finished: true, runs: 1 },
+      { url: "https://x/hangs.avif", status: null, finished: false, runs: 1 },
+    ]);
+  });
+
+  it("lists each image once, with how many runs it failed in", () => {
+    const failures = failedImagesAcrossRuns([lhr(), clean, lhr()]);
+    expect(failures).toHaveLength(2);
+    expect(failures.every((f) => f.runs === 2)).toBe(true);
+  });
+});
+
 describe("toRecord", () => {
+  it("takes scores from the representative run but failures from every run", () => {
+    const median = lhr({ audits: {} });
+    const record = toRecord(median, {}, [median, lhr(), median]);
+
+    expect(record).toMatchObject({ runs: 3, scores: { performance: 85 } });
+    expect(record.failedImages).toHaveLength(2);
+    expect(renderFailedImages([record])).toContain("(in 1 of 3 runs)");
+  });
+
   it("records the page, rounded scores, metrics and failed images", () => {
     const record = toRecord(lhr(), { commit: "abc123", trigger: "schedule" });
 

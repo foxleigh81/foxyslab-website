@@ -40,9 +40,12 @@ for (const entry of await readdir(values.reports, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
   const dir = path.join(values.reports, entry.name);
   const manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+  const load = async (run) =>
+    JSON.parse(await readFile(path.join(dir, path.basename(run.jsonPath)), "utf8"));
   for (const run of manifest.filter((r) => r.isRepresentativeRun)) {
-    const lhr = JSON.parse(await readFile(path.join(dir, path.basename(run.jsonPath)), "utf8"));
-    newRecords.push(toRecord(lhr, context));
+    // Scores come from the median run; failed images from every run.
+    const allRuns = await Promise.all(manifest.filter((r) => r.url === run.url).map(load));
+    newRecords.push(toRecord(await load(run), context, allRuns));
   }
 }
 if (newRecords.length === 0) {
@@ -67,8 +70,8 @@ await writeFile(
 
 Lighthouse scores for https://www.foxyslab.com, recorded by
 \`.github/workflows/lighthouse-history.yml\` on \`main\`: daily, after each
-production deploy, and on demand. Each page is run three times per device and
-the median run is kept.
+production deploy, and on demand. Each page is run three times per device:
+scores come from the median run, and failed images from all three.
 
 Every run is a line in [\`lighthouse.jsonl\`](lighthouse.jsonl): category
 scores (0–100), lab metrics (milliseconds, CLS unitless) and any images that

@@ -2,7 +2,12 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
 import imageLoader from "../image-loader";
-import { ALL_SIZES, isSizable, sizedPath } from "../image-sizes.mjs";
+import {
+  ALL_SIZES,
+  isSizable,
+  originalPath,
+  sizedPath,
+} from "../image-sizes.mjs";
 
 const load = (src: string, width: number) =>
   imageLoader({ src, width, quality: 75 });
@@ -88,6 +93,17 @@ describe("image sizes", () => {
     expect(isSizable("/images/backdrop/backdrop-640.webp")).toBe(false);
     expect(isSizable("/lab-coat-clips/a.webp")).toBe(false);
     expect(isSizable("https://i.ytimg.com/vi/a/b.jpg")).toBe(false);
+  });
+
+  it("maps every sized copy back to its original", () => {
+    for (const src of ["/images/logo.png", "/images/blog/a-1/hero.webp"]) {
+      for (const width of ALL_SIZES) {
+        expect(originalPath(sizedPath(src, width))).toBe(src);
+      }
+    }
+    expect(originalPath("/images/partners/aqara.svg")).toBe(
+      "/images/partners/aqara.svg"
+    );
   });
 
   it("keeps the source extension, so same-named images can't collide", () => {

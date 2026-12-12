@@ -3,28 +3,38 @@
 import * as Sentry from "@sentry/nextjs";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { originalPath } from "@/lib/image-sizes.mjs";
 
 /**
  * Reports dead images to Sentry from real visitors' browsers.
  *
  * Two failure modes, both seen on this site:
- * - **Failed:** the request errored (404, decode failure, blocked). The
+ * - **Failed:** the request errored (404, 402, decode failure, blocked). The
  *   browser fires an `error` event on the <img>.
- * - **Stalled:** the request never finishes. No event fires at all, so these
- *   are found by checking for images still loading long after the page
- *   opened. A stuck `/_next/image` variant did exactly this to the homepage
- *   backdrop, and it was invisible until the E2E suite started timing out.
+ * - **Stalled:** the request never finishes. No event fires at all, so each
+ *   image is timed from when it should start loading, and reported once it
+ *   has been loading for `STALL_TIMEOUT_MS`. A stuck variant did exactly this
+ *   to the homepage backdrop, and it was invisible until the E2E suite
+ *   started timing out.
  *
  * Each image gets its own Sentry issue, fingerprinted by the original image
- * rather than the resized variant, so a new dead image raises a new issue
- * (and Sentry's new-issue alert) while repeats are counted against it.
+ * rather than the size a device happened to pick, so a new dead image raises
+ * a new issue (and Sentry's new-issue alert) while repeats are counted
+ * against it.
+ *
+ * Visitors who are offline are ignored: their images fail for reasons that
+ * have nothing to do with the site. Hidden tabs still report failures, since
+ * images load in the background too, but don't count towards a stall.
  *
  * Renders nothing. Lives in the root layout; it reads no cookies, so it
  * doesn't opt any route out of static rendering.
  */
 
-/** How long an image may still be loading before it counts as stalled. */
+/** How long an image may be loading before it counts as stalled. */
 export const STALL_TIMEOUT_MS = 30_000;
+
+/** How often images are checked for stalls and missed failures. */
+export const CHECK_INTERVAL_MS = 5_000;
 
 /** Caps reports per page view, so one broken template can't flood Sentry. */
 const MAX_REPORTS_PER_PAGE = 10;
@@ -35,23 +45,26 @@ function imageUrl(img: HTMLImageElement): string {
   return img.currentSrc || img.getAttribute("src") || "";
 }
 
-/** The image as authored: the `url` param of a `/_next/image` request, else the URL itself. */
+/** `/vi/<id>/…` or `/vi_webp/<id>/…`, at any of YouTube's thumbnail sizes. */
+const YOUTUBE_THUMBNAIL = /^\/vi(?:_webp)?\/([\w-]+)\//;
+const YOUTUBE_HOSTS = new Set(["i.ytimg.com", "img.youtube.com"]);
+
+/**
+ * The image as authored, whichever size of it was loaded: a pre-sized local
+ * copy maps back to its source, and a YouTube thumbnail to its video.
+ */
 function describe(url: string) {
   const parsed = new URL(url, window.location.href);
-  const optimised =
-    parsed.origin === window.location.origin &&
-    parsed.pathname === "/_next/image";
-  const source = optimised
-    ? (parsed.searchParams.get("url") ?? parsed.pathname)
-    : parsed.origin === window.location.origin
-      ? parsed.pathname
-      : `${parsed.host}${parsed.pathname}`;
-  return {
-    source,
-    host: parsed.host,
-    optimised,
-    width: optimised ? parsed.searchParams.get("w") : null,
-  };
+  const youtube = YOUTUBE_HOSTS.has(parsed.host)
+    ? YOUTUBE_THUMBNAIL.exec(parsed.pathname)
+    : null;
+  const source =
+    parsed.origin === window.location.origin
+      ? originalPath(parsed.pathname)
+      : youtube
+        ? `i.ytimg.com/vi/${youtube[1]}`
+        : `${parsed.host}${parsed.pathname}`;
+  return { source, host: parsed.host };
 }
 
 /**
@@ -90,12 +103,13 @@ export function ImageMonitor() {
 
     const report = (failure: Failure, img: HTMLImageElement) => {
       const url = imageUrl(img);
-      if (!url || reported.size >= MAX_REPORTS_PER_PAGE) return;
+      if (!url || !navigator.onLine) return;
+      if (reported.size >= MAX_REPORTS_PER_PAGE) return;
       const key = `${failure}:${url}`;
       if (reported.has(key)) return;
       reported.add(key);
 
-      const { source, host, optimised, width } = describe(url);
+      const { source, host } = describe(url);
       Sentry.captureMessage(
         failure === "failed"
           ? `Image failed to load: ${source}`
@@ -106,12 +120,10 @@ export function ImageMonitor() {
           tags: {
             "image.failure": failure,
             "image.host": host,
-            "image.optimised": String(optimised),
           },
           extra: {
             url,
             page: window.location.pathname,
-            width,
             alt: img.alt,
             stallTimeoutMs:
               failure === "stalled" ? STALL_TIMEOUT_MS : undefined,
@@ -128,26 +140,46 @@ export function ImageMonitor() {
     };
     window.addEventListener("error", onError, true);
 
-    for (const img of document.querySelectorAll("img")) {
-      if (looksBroken(img)) report("failed", img);
-    }
+    // When each loading image became due, keyed by element. Rebuilt on every
+    // check, so images that finish, leave the page or scroll out of range
+    // drop out. A changed URL (a different srcset pick) starts a new clock.
+    let loadingSince = new Map<
+      HTMLImageElement,
+      { url: string; since: number }
+    >();
 
-    const stallTimer = window.setTimeout(() => {
-      // A hidden tab or a dropped connection stalls images for reasons that
-      // have nothing to do with the site.
-      if (document.hidden || !navigator.onLine) return;
+    const check = () => {
+      // In a hidden tab or offline, loading pauses for reasons that have
+      // nothing to do with the site, so clocks restart when that ends.
+      const canStall = !document.hidden && navigator.onLine;
+      const now = Date.now();
+      const next = new Map<HTMLImageElement, { url: string; since: number }>();
+
       for (const img of document.querySelectorAll("img")) {
+        // Catches failures that happened before mount, before hydration
+        // attached the listener.
         if (looksBroken(img)) {
           report("failed", img);
-        } else if (imageUrl(img) && !img.complete && shouldHaveLoaded(img)) {
-          report("stalled", img);
+          continue;
         }
+        const url = imageUrl(img);
+        if (!canStall || !url || img.complete || !shouldHaveLoaded(img)) {
+          continue;
+        }
+        const tracked = loadingSince.get(img);
+        const since = tracked?.url === url ? tracked.since : now;
+        next.set(img, { url, since });
+        if (now - since >= STALL_TIMEOUT_MS) report("stalled", img);
       }
-    }, STALL_TIMEOUT_MS);
+      loadingSince = next;
+    };
+
+    check();
+    const interval = window.setInterval(check, CHECK_INTERVAL_MS);
 
     return () => {
       window.removeEventListener("error", onError, true);
-      window.clearTimeout(stallTimer);
+      window.clearInterval(interval);
     };
     // Re-run on client-side navigation: each page view gets its own check.
   }, [pathname]);
