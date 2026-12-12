@@ -59,7 +59,7 @@ This guide assumes three things are in place.
 
 1. **Home Assistant with ESPHome Device Builder.** ESPHome Device Builder writes and flashes the firmware. It's an app, not part of Home Assistant itself:
    - **Home Assistant OS** (Green, Yellow, a Pi or a VM running HAOS): go to **Settings → Apps → Install app**, find **ESPHome Device Builder**, then **Install** and **Start**, and switch on **Show in sidebar**. Apps were called add-ons before Home Assistant 2026.2; on older versions it's **Settings → Add-ons → Add-on store**.
-   - **Home Assistant Container** (Docker): there's no app store, so run the builder as its own container: `docker run -p 6052:6052 -v "$PWD":/config ghcr.io/esphome/esphome`, then open port 6052 in your browser.
+   - **Home Assistant Container** (Docker): there's no app store, so run the builder as its own container: `docker run --network host -v "$PWD":/config ghcr.io/esphome/esphome`, then open port 6052 in your browser. Host networking lets the builder find the device on your network by name (`alert-light.local`). If installs over Wi-Fi can't find it, add `use_address:` with the device's IP address under `wifi:`.
 2. **A browser that can flash over USB, for the first install only.** Desktop Chrome, Edge or Firefox 151 and newer. Safari and phones can't. The page also has to be HTTPS. If you reach Home Assistant on a plain `http://` address, the builder can't flash over USB itself. It offers to open a USB flasher in a new tab instead, or you can choose **Manual download** and flash the file at **[web.esphome.io](https://web.esphome.io)**. After the first install, updates go over Wi-Fi from any browser.
 3. **Basic soldering.** Tinning wires, joining them to pads and legs, and using heat-shrink.
 
@@ -96,7 +96,7 @@ Flash a bare-bones config first, so the board is on Wi-Fi and in Home Assistant 
 1. Skip the pin headers if your enclosure is tight; solder wires straight to the pads.
 2. Open **ESPHome Device Builder** from the sidebar → **Add new device**, name it `alert-light`, and search for **ESP32-C3** when it asks you to select your board. The wizard asks for your Wi-Fi details and saves them for you.
 3. Plug the board into your computer by USB-C and choose **Plug into this computer**. Not detected? Hold **BOOT**, tap **RESET**, release **BOOT**, try again. No USB option? See "Before you start".
-4. Once it's online, click **Edit** on the new device and replace everything with the starter below, **except the encryption key line**: keep the key the wizard generated. Install again (now over Wi-Fi).
+4. Once it's online, click **Edit** on the new device and replace everything with the starter below, **except the encryption key line**: keep the key the wizard generated. Keep the `encryption:` line under `ota:` too; it's already in the starter. Install again (now over Wi-Fi).
 5. Home Assistant spots the device: accept it under **Settings → Devices & services**, where it appears as discovered.
 
 ```yaml
@@ -119,6 +119,10 @@ api:
 
 ota:
   - platform: esphome
+    # Secures firmware updates with the api key above. The wizard adds this line, so keep it:
+    # without it, Wi-Fi installs fail, and if the device is ever reachable from the internet,
+    # anyone who can reach it could replace its firmware.
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid
@@ -142,6 +146,7 @@ substitutions:
   led_red_pin: GPIO3
   led_green_pin: GPIO4
   led_blue_pin: GPIO5
+  led_inverted: "false" # "true" for a common-anode LED
   # Effect speeds: the time for each step of the effect
   fast_pulse_speed: 0.5s
   slow_pulse_speed: 1.5s
@@ -151,12 +156,15 @@ output:
   - platform: ledc
     id: led_r
     pin: ${led_red_pin}
+    inverted: ${led_inverted}
   - platform: ledc
     id: led_g
     pin: ${led_green_pin}
+    inverted: ${led_inverted}
   - platform: ledc
     id: led_b
     pin: ${led_blue_pin}
+    inverted: ${led_inverted}
 
 light:
   - platform: rgb
@@ -188,7 +196,7 @@ light:
           max_brightness: 100%
 ```
 
-**Common-anode LED?** The long leg goes to 3.3 V instead of GND, and add `inverted: true` to each of the three outputs.
+**Common-anode LED?** The long leg goes to 3.3 V instead of GND, and set `led_inverted` to `"true"` in the substitutions.
 
 ## Step 3: Wire and test the amp and speaker
 
@@ -256,6 +264,7 @@ substitutions:
   led_red_pin: GPIO3
   led_green_pin: GPIO4
   led_blue_pin: GPIO5
+  led_inverted: "false" # "true" for a common-anode LED
   amp_bclk_pin: GPIO6
   amp_lrc_pin: GPIO7
   amp_din_pin: GPIO10
@@ -287,6 +296,10 @@ logger:
 
 ota:
   - platform: esphome
+    # Secures firmware updates with the api key above. The wizard adds this line, so keep it:
+    # without it, Wi-Fi installs fail, and if the device is ever reachable from the internet,
+    # anyone who can reach it could replace its firmware.
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid
@@ -297,12 +310,15 @@ output:
   - platform: ledc
     id: led_r
     pin: ${led_red_pin}
+    inverted: ${led_inverted}
   - platform: ledc
     id: led_g
     pin: ${led_green_pin}
+    inverted: ${led_inverted}
   - platform: ledc
     id: led_b
     pin: ${led_blue_pin}
+    inverted: ${led_inverted}
 
 light:
   - platform: rgb
@@ -399,6 +415,27 @@ script:
             - lambda: |-
                 id(alert_vol) = std::min(id(alert_max_vol), id(alert_vol) + id(alert_ramp));
 
+  # Green flash, then fade off. A new alert stops this, so it can't
+  # turn off a fresh alert's light, and a second clear restarts it.
+  - id: clear_feedback
+    mode: restart
+    then:
+      # stop the effect first, then snap to green
+      - light.turn_on:
+          id: status_led
+          effect: None
+      - light.turn_on:
+          id: status_led
+          red: 0%
+          green: 100%
+          blue: 0%
+          brightness: 100%
+          transition_length: 0s
+      - delay: ${clear_flash_time}
+      - light.turn_off:
+          id: status_led
+          transition_length: ${clear_fade_time}
+
 # ---------- Home Assistant actions ----------
 api:
   encryption:
@@ -418,11 +455,12 @@ api:
       then:
         - lambda: |-
             id(alert_active) = true;
-            id(alert_vol) = start_volume;
+            id(alert_vol) = std::min(start_volume, max_volume);
             id(alert_max_vol) = max_volume;
             id(alert_ramp) = ramp;
             id(alert_interval) = interval_ms;
             id(alert_tune) = tune;
+        - script.stop: clear_feedback
         - light.turn_on:
             id: status_led
             red: !lambda "return red;"
@@ -441,26 +479,7 @@ api:
               - lambda: "id(alert_active) = false;"
               - script.stop: alert_loop
               - rtttl.stop
-              # stop the effect first, then snap to green
-              - light.turn_on:
-                  id: status_led
-                  effect: None
-              - light.turn_on:
-                  id: status_led
-                  red: 0%
-                  green: 100%
-                  blue: 0%
-                  brightness: 100%
-                  transition_length: 0s
-              - delay: ${clear_flash_time}
-              # skip the fade if a new alert started during the delay
-              - if:
-                  condition:
-                    lambda: "return !id(alert_active);"
-                  then:
-                    - light.turn_off:
-                        id: status_led
-                        transition_length: ${clear_fade_time}
+              - script.execute: clear_feedback
 ```
 
 ### Beep tunes
@@ -492,6 +511,7 @@ binary_sensor:
     on_press:
       - lambda: "id(alert_active) = false;"
       - script.stop: alert_loop
+      - script.stop: clear_feedback
       - rtttl.stop
       - light.turn_off:
           id: status_led
@@ -601,7 +621,7 @@ Mount the board and amp with double-sided foam tape, glue the speaker in place b
 | --------------------------- | --------------------------------- | --------------------------------------------------- |
 | Board not detected over USB | Not in download mode              | Hold BOOT, tap RESET, release BOOT                  |
 | Wrong colours               | LED legs in a different order     | Rewire to the right legs; 100 Ω must be on red      |
-| LED doesn't light at all    | Common-anode LED wired as cathode | Long leg to 3.3 V, `inverted: true` on the outputs  |
+| LED doesn't light at all    | Common-anode LED wired as cathode | Long leg to 3.3 V, `led_inverted: "true"`           |
 | No sound                    | BCLK and LRC swapped              | Swap `amp_bclk_pin` and `amp_lrc_pin`, or the wires |
 | Volume never changes        | Volume set on the speaker         | Use `id(beeper).set_gain()` before `rtttl.play`     |
 | First beeps silent          | Volume scale isn't linear         | Raise `start_volume` (0.3 or more)                  |
