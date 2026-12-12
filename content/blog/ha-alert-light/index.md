@@ -41,7 +41,7 @@ The quiet-to-loud bit is my favourite part. It starts off politely and gets stea
 | --------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | ESP32-C3 SuperMini                | 1        | Any ESP32 that ESPHome supports with I2S audio will do; pin numbers here are for the C3 SuperMini. The ESP8266 won't work for the audio. |
 | MAX98357A I2S amp module          | 1        | Often listed as just "MAX98357 I2S Class D"; same chip.                                                                                  |
-| 8 Ω micro speaker                 | 1        | 15–20 mm round, 0.5–1 W.                                                                                                                 |
+| 8 Ω micro speaker                 | 1        | 15–20 mm round, 1 W. At full volume the amp can push more than 0.5 W, so a 0.5 W speaker may distort; if it does, lower `max_volume`.    |
 | 5 mm RGB LED, common cathode      | 1        | 4 legs; the longest is the cathode. Common anode works too (see Step 2).                                                                 |
 | Resistor, 100 Ω                   | 1        | Red channel.                                                                                                                             |
 | Resistor, 33 Ω                    | 2        | Green and blue channels.                                                                                                                 |
@@ -60,16 +60,18 @@ This guide assumes three things are in place.
 1. **Home Assistant with ESPHome Device Builder.** ESPHome Device Builder writes and flashes the firmware. It's an app, not part of Home Assistant itself:
    - **Home Assistant OS** (Green, Yellow, a Pi or a VM running HAOS): go to **Settings → Apps → Install app**, find **ESPHome Device Builder**, then **Install** and **Start**, and switch on **Show in sidebar**. Apps were called add-ons before Home Assistant 2026.2; on older versions it's **Settings → Add-ons → Add-on store**.
    - **Home Assistant Container** (Docker): there's no app store, so run the builder as its own container: `docker run -p 6052:6052 -v "$PWD":/config ghcr.io/esphome/esphome`, then open port 6052 in your browser.
-2. **A browser that can flash over USB, for the first install only.** Desktop Chrome, Edge or Firefox 151 and newer. Safari and phones can't. The page also has to be HTTPS. If you reach Home Assistant on a plain `http://` address, the USB option won't appear: choose **Manual download** instead and flash the file at **[web.esphome.io](https://web.esphome.io)**. After the first install, updates go over Wi-Fi from any browser.
+2. **A browser that can flash over USB, for the first install only.** Desktop Chrome, Edge or Firefox 151 and newer. Safari and phones can't. The page also has to be HTTPS. If you reach Home Assistant on a plain `http://` address, the builder can't flash over USB itself. It offers to open a USB flasher in a new tab instead, or you can choose **Manual download** and flash the file at **[web.esphome.io](https://web.esphome.io)**. After the first install, updates go over Wi-Fi from any browser.
 3. **Basic soldering.** Tinning wires, joining them to pads and legs, and using heat-shrink.
 
 ## Wiring
 
-This is the bit that caught me out on the stream, so it's worth getting right before the iron comes out. The diagram is drawn pin for pin, as the parts actually sit on the real boards.
+This is the bit that caught me out on the stream, so it's worth getting right before the iron comes out. The diagram is drawn pin for pin, as the parts actually sit on the real boards. The one exception is the LED (see below).
 
 ![Wiring diagram for the Home Assistant alert light. The ESP32-C3 SuperMini sits in the middle, component side up with USB-C at the top. On its left: GPIO 6 goes to the amp's BCLK, GPIO 7 to the amp's LRC, GPIO 10 to the amp's DIN, and GPIO 5 goes through a 33 ohm resistor to the LED's blue leg. On its right: 5V goes to the amp's VIN, GND goes to the LED's long leg and also the amp's GND and the kill switch, GPIO 4 goes through a 33 ohm resistor to green, GPIO 3 goes through a 100 ohm resistor to red, and GPIO 1 goes through the optional kill switch to GND. The amp's GAIN and SD pins are not connected, and the speaker connects to the amp's plus and minus terminals.](/images/blog/ha-alert-light/wiring-diagram.png)
 
 Pins are drawn where they physically sit, with the board component side up and USB-C at the top. The labels are printed on the back, where the two rows swap sides, so flip the board to check before you solder. The board's one GND pin feeds the LED's long leg, the amp's GND and the optional kill switch. Leave the amp's GAIN and SD pins unconnected.
+
+**The LED's legs are drawn in wiring order, not the order they sit in.** On most RGB LEDs the legs run red, long leg, green, blue, but don't wire by position: identify each leg with a meter first (Step 2). The 100 Ω resistor must end up on red.
 
 If you'd rather work from a list (or you're checking your joints one by one), here's the same wiring as a table:
 
@@ -92,7 +94,7 @@ The amp's GAIN and SD pins stay unconnected, and the speaker goes to the amp's +
 Flash a bare-bones config first, so the board is on Wi-Fi and in Home Assistant before anything is soldered to it. Every later change can then go over the air (which is a lot less faff than unplugging it from inside a finished enclosure).
 
 1. Skip the pin headers if your enclosure is tight; solder wires straight to the pads.
-2. Open **ESPHome Device Builder** from the sidebar → **New device**, name it `alert-light`, choose **ESP32-C3**. The wizard asks for your Wi-Fi details and saves them for you.
+2. Open **ESPHome Device Builder** from the sidebar → **Add new device**, name it `alert-light`, and search for **ESP32-C3** when it asks you to select your board. The wizard asks for your Wi-Fi details and saves them for you.
 3. Plug the board into your computer by USB-C and choose **Plug into this computer**. Not detected? Hold **BOOT**, tap **RESET**, release **BOOT**, try again. No USB option? See "Before you start".
 4. Once it's online, click **Edit** on the new device and replace everything with the starter below, **except the encryption key line**: keep the key the wizard generated. Install again (now over Wi-Fi).
 5. Home Assistant spots the device: accept it under **Settings → Devices & services**, where it appears as discovered.
@@ -123,26 +125,38 @@ wifi:
   password: !secret wifi_password
 ```
 
-**Pins to avoid on the C3 SuperMini:** GPIO 2, 8 and 9 are boot-strapping pins (8 is also the onboard LED, 9 the BOOT button) and 20/21 are the serial port. This guide uses GPIO 3–7 and 10.
+**Pins to avoid on the C3 SuperMini:** GPIO 2, 8 and 9 are boot-strapping pins (8 is also the onboard LED, 9 the BOOT button) and 20/21 are the serial port. This guide uses GPIO 3–7 and 10, plus GPIO 1 for the optional kill switch.
 
 ## Step 2: Wire and test the LED
 
-1. **Identify the legs.** The longest leg is the cathode (GND). Check each colour with your multimeter's diode test, black probe on the cathode, before soldering.
+1. **Identify the legs.** The longest leg is the cathode (GND). Check each colour with your multimeter's diode test, black probe on the cathode, before soldering. Many meters can't light blue or green this way. If one stays dark, put the long leg on the board's GND and touch the colour's leg briefly to 3V3 through a 33 Ω resistor instead.
 2. **Solder a wire to each leg,** as long as your enclosure needs, and heat-shrink each joint.
 3. **Wire each colour through its resistor:** red → 100 Ω → GPIO 3, green → 33 Ω → GPIO 4, blue → 33 Ω → GPIO 5, cathode → GND.
 4. **Add the light to your config** and install. Switch it on from the device page in Home Assistant and try each colour and effect.
 
+The `substitutions:` block at the top holds the values you're most likely to change: which pin each colour is on and how fast each effect runs. Change a value there and the rest of the config picks it up.
+
 ```yaml
+substitutions:
+  # LED pins
+  led_red_pin: GPIO3
+  led_green_pin: GPIO4
+  led_blue_pin: GPIO5
+  # Effect speeds: the time for each step of the effect
+  fast_pulse_speed: 0.5s
+  slow_pulse_speed: 1.5s
+  flash_speed: 0.5s
+
 output:
   - platform: ledc
     id: led_r
-    pin: GPIO3
+    pin: ${led_red_pin}
   - platform: ledc
     id: led_g
-    pin: GPIO4
+    pin: ${led_green_pin}
   - platform: ledc
     id: led_b
-    pin: GPIO5
+    pin: ${led_blue_pin}
 
 light:
   - platform: rgb
@@ -155,18 +169,23 @@ light:
     effects:
       - pulse:
           name: Fast Pulse
-          transition_length: 0.5s
-          update_interval: 0.5s
+          transition_length: ${fast_pulse_speed}
+          update_interval: ${fast_pulse_speed}
           min_brightness: 10%
           max_brightness: 100%
       - pulse:
           name: Slow Pulse
-          transition_length: 1.5s
-          update_interval: 1.5s
+          transition_length: ${slow_pulse_speed}
+          update_interval: ${slow_pulse_speed}
           min_brightness: 10%
           max_brightness: 100%
-      - strobe:
+      # a pulse with no fade, so it flashes in the alert's own colour
+      - pulse:
           name: Flash
+          transition_length: 0s
+          update_interval: ${flash_speed}
+          min_brightness: 0%
+          max_brightness: 100%
 ```
 
 **Common-anode LED?** The long leg goes to 3.3 V instead of GND, and add `inverted: true` to each of the three outputs.
@@ -175,38 +194,51 @@ light:
 
 1. **Solder the amp:** VIN → 5V, GND → GND, BCLK → GPIO 6, LRC → GPIO 7, DIN → GPIO 10. Leave GAIN and SD unconnected.
 2. **Connect the speaker** to the amp's + and − terminals.
-3. **Add audio and two test buttons** to your config and install.
+3. **Add audio and two test buttons** to your config and install. Put the new substitutions in the block you made in Step 2 rather than starting a second `substitutions:`.
 4. **Press both buttons.** You should hear the same beep at two clearly different volumes.
 
 ```yaml
+substitutions:
+  # ...keep the values from Step 2, and add:
+  # Amp pins
+  amp_bclk_pin: GPIO6
+  amp_lrc_pin: GPIO7
+  amp_din_pin: GPIO10
+  # Test buttons: volume from 0.0 to 1.0
+  test_quiet_volume: "0.5"
+  test_loud_volume: "1.0"
+  test_tune: "beep:d=16,o=6,b=200:c"
+
 i2s_audio:
   - id: i2s_out
-    i2s_lrclk_pin: GPIO7
-    i2s_bclk_pin: GPIO6
+    i2s_lrclk_pin: ${amp_lrc_pin}
+    i2s_bclk_pin: ${amp_bclk_pin}
 
 speaker:
   - platform: i2s_audio
     id: alert_speaker
     dac_type: external
-    i2s_dout_pin: GPIO10
+    i2s_dout_pin: ${amp_din_pin}
 
 rtttl:
   id: beeper
   speaker: alert_speaker
-  gain: 80%
+  gain: 80% # a starting value: each beep sets its own volume
 
 button:
   - platform: template
     name: Test beep quiet
     on_press:
-      - lambda: "id(beeper).set_gain(0.15f);"
-      - rtttl.play: "beep:d=16,o=6,b=200:c"
+      - lambda: "id(beeper).set_gain(${test_quiet_volume});"
+      - rtttl.play: "${test_tune}"
   - platform: template
     name: Test beep loud
     on_press:
-      - lambda: "id(beeper).set_gain(1.0f);"
-      - rtttl.play: "beep:d=16,o=6,b=200:c"
+      - lambda: "id(beeper).set_gain(${test_loud_volume});"
+      - rtttl.play: "${test_tune}"
 ```
+
+**Volume isn't linear.** ESPHome maps 0 to 1 onto a decibel scale, from about −49 dB up to full volume, so each step up sounds like the same jump in loudness. On a small speaker anything below about 0.3 is very quiet. If you can't hear the quiet test, raise `test_quiet_volume`.
 
 **Both beeps the same volume?** Check that each button sets the volume with `id(beeper).set_gain(...)`, not `speaker.volume_set`. RTTTL resets the speaker to its own `gain` every time it plays, so a volume set on the speaker is lost.
 
@@ -216,7 +248,30 @@ button:
 
 This is the complete file: Steps 1–3 plus two actions for Home Assistant, `esphome.alert_light_alert` and `esphome.alert_light_clear`. **Alert** sets the light and starts a loop that beeps, waits, and turns the volume up a step each time. **Clear** stops it, flashes green, then fades off. It does nothing if no alert is running, so it's safe to call any time.
 
+Everything you're likely to tweak is in `substitutions:` at the top. How each alert looks and sounds isn't in this file at all: Home Assistant sends that with each alert (Step 5).
+
 ```yaml
+substitutions:
+  # Pins (these match the wiring diagram)
+  led_red_pin: GPIO3
+  led_green_pin: GPIO4
+  led_blue_pin: GPIO5
+  amp_bclk_pin: GPIO6
+  amp_lrc_pin: GPIO7
+  amp_din_pin: GPIO10
+  kill_switch_pin: GPIO1 # only used by the optional kill switch
+  # Effect speeds: the time for each step of the effect
+  fast_pulse_speed: 0.5s
+  slow_pulse_speed: 1.5s
+  flash_speed: 0.5s
+  # Test buttons: volume from 0.0 to 1.0
+  test_quiet_volume: "0.5"
+  test_loud_volume: "1.0"
+  test_tune: "beep:d=16,o=6,b=200:c"
+  # Clear: how long it shows green, then how long it takes to fade off
+  clear_flash_time: 1s
+  clear_fade_time: 1s
+
 esphome:
   name: alert-light
   friendly_name: Alert Light
@@ -241,13 +296,13 @@ wifi:
 output:
   - platform: ledc
     id: led_r
-    pin: GPIO3
+    pin: ${led_red_pin}
   - platform: ledc
     id: led_g
-    pin: GPIO4
+    pin: ${led_green_pin}
   - platform: ledc
     id: led_b
-    pin: GPIO5
+    pin: ${led_blue_pin}
 
 light:
   - platform: rgb
@@ -260,44 +315,62 @@ light:
     effects:
       - pulse:
           name: Fast Pulse
-          transition_length: 0.5s
-          update_interval: 0.5s
+          transition_length: ${fast_pulse_speed}
+          update_interval: ${fast_pulse_speed}
           min_brightness: 10%
           max_brightness: 100%
       - pulse:
           name: Slow Pulse
-          transition_length: 1.5s
-          update_interval: 1.5s
+          transition_length: ${slow_pulse_speed}
+          update_interval: ${slow_pulse_speed}
           min_brightness: 10%
           max_brightness: 100%
-      - strobe:
+      # a pulse with no fade, so it flashes in the alert's own colour
+      - pulse:
           name: Flash
+          transition_length: 0s
+          update_interval: ${flash_speed}
+          min_brightness: 0%
+          max_brightness: 100%
 
 # ---------- Sound ----------
 i2s_audio:
   - id: i2s_out
-    i2s_lrclk_pin: GPIO7
-    i2s_bclk_pin: GPIO6
+    i2s_lrclk_pin: ${amp_lrc_pin}
+    i2s_bclk_pin: ${amp_bclk_pin}
 
 speaker:
   - platform: i2s_audio
     id: alert_speaker
     dac_type: external
-    i2s_dout_pin: GPIO10
+    i2s_dout_pin: ${amp_din_pin}
 
 rtttl:
   id: beeper
   speaker: alert_speaker
-  gain: 80%
+  gain: 80% # a starting value: each beep sets its own volume
+
+button:
+  - platform: template
+    name: Test beep quiet
+    on_press:
+      - lambda: "id(beeper).set_gain(${test_quiet_volume});"
+      - rtttl.play: "${test_tune}"
+  - platform: template
+    name: Test beep loud
+    on_press:
+      - lambda: "id(beeper).set_gain(${test_loud_volume});"
+      - rtttl.play: "${test_tune}"
 
 # ---------- Alert state ----------
+# Each alert overwrites these with the values Home Assistant sends.
 globals:
   - id: alert_active
     type: bool
     initial_value: "false"
   - id: alert_vol
     type: float
-    initial_value: "0.1"
+    initial_value: "0.3"
   - id: alert_max_vol
     type: float
     initial_value: "1.0"
@@ -368,15 +441,18 @@ api:
               - lambda: "id(alert_active) = false;"
               - script.stop: alert_loop
               - rtttl.stop
+              # stop the effect first, then snap to green
+              - light.turn_on:
+                  id: status_led
+                  effect: None
               - light.turn_on:
                   id: status_led
                   red: 0%
                   green: 100%
                   blue: 0%
                   brightness: 100%
-                  effect: None
                   transition_length: 0s
-              - delay: 1s
+              - delay: ${clear_flash_time}
               # skip the fade if a new alert started during the delay
               - if:
                   condition:
@@ -384,7 +460,7 @@ api:
                   then:
                     - light.turn_off:
                         id: status_led
-                        transition_length: 1s
+                        transition_length: ${clear_fade_time}
 ```
 
 ### Beep tunes
@@ -399,14 +475,14 @@ Tunes use RTTTL, the old mobile ringtone format (Nokia came up with it, back whe
 
 ### Optional: kill switch
 
-A momentary push button between **GPIO 1** and **GND** stops any alert instantly, even if Home Assistant is down. No resistor needed. Add this to your config:
+A momentary push button between **GPIO 1** and **GND** stops any alert instantly, even if Home Assistant is down. No resistor needed. Add this to your config (it uses `kill_switch_pin` from the substitutions):
 
 ```yaml
 binary_sensor:
   - platform: gpio
     name: Kill switch
     pin:
-      number: GPIO1
+      number: ${kill_switch_pin}
       mode:
         input: true
         pullup: true
@@ -426,7 +502,7 @@ Also add `reboot_timeout: 0s` under `api:`. Otherwise ESPHome reboots the device
 
 ## Step 5: Trigger it from Home Assistant
 
-Test first: in **Developer tools → Actions** (in the sidebar, or under **Settings** if your sidebar doesn't show it), switch to YAML mode and run the action below. Then run `action: esphome.alert_light_clear` to stop it. At these numbers the beep climbs from 5% to full volume over about 19 seconds.
+Test first: go to **Settings → Tools → Actions** (called **Developer tools** before Home Assistant 2026.8), switch to YAML mode and run the action below. Then run `action: esphome.alert_light_clear` to stop it. At these numbers the beep climbs from 30% to full volume over about 14 seconds.
 
 ```yaml
 action: esphome.alert_light_alert
@@ -437,21 +513,33 @@ data:
   effect: Fast Pulse
   tune: "beep:d=16,o=6,b=200:c"
   interval_ms: 1000
-  start_volume: 0.05
+  start_volume: 0.3
   ramp: 0.05
   max_volume: 1
 ```
 
-Then build an automation for each alert. This one starts the alert when a door has been open for two minutes and clears it when the door closes. Swap in your own sensor.
+Then build an automation for each alert. This one starts the alert when the door has been open for two minutes and clears it when the door closes. Swap in your own sensor.
+
+Everything about how the alert looks and sounds is in `variables:` at the top, so you can tune it without touching the rest. Remember the volume scale isn't linear (see Step 3): a `start_volume` below about 0.3 is very quiet on a small speaker.
 
 ```yaml
 alias: Alert light - door left open
+variables:
+  red: 1 # 0 to 1
+  green: 0
+  blue: 0
+  effect: Fast Pulse # Fast Pulse, Slow Pulse, Flash or None
+  tune: "beep:d=16,o=6,b=200:c" # an RTTTL string
+  interval_ms: 1000 # time between beeps
+  start_volume: 0.3 # 0 to 1
+  ramp: 0.05 # added after each beep (0 = constant)
+  max_volume: 1 # 0 to 1
 triggers:
   - trigger: state
     entity_id: binary_sensor.bathroom_door
     to: "on"
     for:
-      minutes: 2
+      minutes: 2 # how long the door can stay open before the alert
     id: opened
   - trigger: state
     entity_id: binary_sensor.bathroom_door
@@ -465,15 +553,15 @@ actions:
         sequence:
           - action: esphome.alert_light_alert
             data:
-              red: 1
-              green: 0
-              blue: 0
-              effect: Fast Pulse
-              tune: "beep:d=16,o=6,b=200:c"
-              interval_ms: 1000
-              start_volume: 0.05
-              ramp: 0.05
-              max_volume: 1
+              red: "{{ red }}"
+              green: "{{ green }}"
+              blue: "{{ blue }}"
+              effect: "{{ effect }}"
+              tune: "{{ tune }}"
+              interval_ms: "{{ interval_ms }}"
+              start_volume: "{{ start_volume }}"
+              ramp: "{{ ramp }}"
+              max_volume: "{{ max_volume }}"
       - conditions:
           - condition: trigger
             id: closed
@@ -494,7 +582,7 @@ Anything that fits the parts and lets light and sound out will do: a small proje
 - **An opening for the speaker.** A few holes or a slot near it, or face it at a gap. A fully sealed box is muffled.
 - **No metal.** Metal blocks Wi-Fi.
 - **A way in for the USB cable,** and some way back inside so you can fix a wire later.
-- **Room for the board, amp and speaker:** roughly 50 × 30 × 12 mm is enough if they sit side by side.
+- **Room for the board, amp and speaker:** roughly 60 × 25 × 12 mm is enough if they sit side by side.
 
 Mount the board and amp with double-sided foam tape, glue the speaker in place by its rim, and fix the LED with a dab of hot glue so it sits in the middle of the area you want to glow.
 
@@ -503,21 +591,22 @@ Mount the board and amp with double-sided foam tape, glue the speaker in place b
 - [ ] Device online in Home Assistant
 - [ ] Red, green, blue and purple light correctly; all three effects work
 - [ ] Quiet and loud test beeps sound different
-- [ ] Alert from Developer tools pulses and beeps; clear flashes green and fades
+- [ ] Alert from **Tools → Actions** pulses and beeps; clear flashes green and fades
 - [ ] Your automation starts and clears the alert from the real sensor
 - [ ] After unplugging and replugging, it reconnects and stays dark until the next alert
 
 ## Troubleshooting
 
-| Symptom                     | Likely cause                      | Fix                                                |
-| --------------------------- | --------------------------------- | -------------------------------------------------- |
-| Board not detected over USB | Not in download mode              | Hold BOOT, tap RESET, release BOOT                 |
-| Wrong colours               | LED legs in a different order     | Swap the GPIO numbers in the `output:` section     |
-| LED barely lights           | Common-anode LED wired as cathode | Long leg to 3.3 V, `inverted: true` on the outputs |
-| No sound                    | BCLK and LRC swapped              | Swap GPIO 6 and 7 in the config, or the wires      |
-| Volume never changes        | Volume set on the speaker         | Use `id(beeper).set_gain()` before `rtttl.play`    |
-| Reboots when it beeps       | Weak USB supply                   | Use a 5 V / 1 A charger, not a laptop port         |
-| Alert never clears          | Clear trigger not firing          | Check the automation trace in Home Assistant       |
+| Symptom                     | Likely cause                      | Fix                                                 |
+| --------------------------- | --------------------------------- | --------------------------------------------------- |
+| Board not detected over USB | Not in download mode              | Hold BOOT, tap RESET, release BOOT                  |
+| Wrong colours               | LED legs in a different order     | Rewire to the right legs; 100 Ω must be on red      |
+| LED doesn't light at all    | Common-anode LED wired as cathode | Long leg to 3.3 V, `inverted: true` on the outputs  |
+| No sound                    | BCLK and LRC swapped              | Swap `amp_bclk_pin` and `amp_lrc_pin`, or the wires |
+| Volume never changes        | Volume set on the speaker         | Use `id(beeper).set_gain()` before `rtttl.play`     |
+| First beeps silent          | Volume scale isn't linear         | Raise `start_volume` (0.3 or more)                  |
+| Reboots when it beeps       | Weak USB supply                   | Use a 5 V / 1 A charger, not a laptop port          |
+| Alert never clears          | Clear trigger not firing          | Check the automation trace in Home Assistant        |
 
 ## That's your lot
 
