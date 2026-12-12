@@ -1,0 +1,100 @@
+# Runs Lighthouse against the live site and records the results on the
+# `lighthouse-history` branch (lighthouse.jsonl, plus a README with the latest
+# table), so scores and lab metrics can be tracked over time.
+#
+# Also a production check for dead images: Lighthouse sees every image request,
+# so the run fails if any page has an image that errored or never finished,
+# and GitHub emails about the failed run.
+#
+# CI's own Lighthouse job (ci.yml) checks a local build of each PR; this one
+# measures what visitors actually get.
+name: Lighthouse history
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # daily, 06:17 UTC
+  # After each production deploy. Vercel reports deployments to GitHub; only
+  # successful Production ones run this (see the job's `if`).
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: write # push to the lighthouse-history branch
+
+concurrency:
+  group: lighthouse-history
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://www.foxyslab.com
+  PAGES: "/ /videos /blog /about /enquiries"
+  RUNS: 3
+
+jobs:
+  lighthouse:
+    name: Lighthouse (production)
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run Lighthouse
+        run: |
+          urls=""
+          for page in $PAGES; do urls="$urls --url=${SITE_URL}${page}"; done
+          for device in mobile desktop; do
+            rm -rf .lighthouseci
+            preset=""
+            [ "$device" = desktop ] && preset="--settings.preset=desktop"
+            npx lhci collect --no-lighthouserc --numberOfRuns="$RUNS" $preset $urls
+            npx lhci upload --no-lighthouserc --target=filesystem --outputDir="reports/$device"
+          done
+
+      - name: Check out the history branch
+        run: |
+          if git fetch --depth=1 origin lighthouse-history; then
+            git worktree add history FETCH_HEAD
+            git -C history switch -c lighthouse-history
+          else
+            # First run: start an orphan branch. Vercel deploys every branch,
+            # so switch that off for this one.
+            git worktree add --orphan -b lighthouse-history history
+            echo '{ "git": { "deploymentEnabled": false } }' > history/vercel.json
+          fi
+
+      - name: Record results
+        id: record
+        run: node scripts/lighthouse-history.mjs --reports reports --history history >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push to the history branch
+        working-directory: history
+        run: |
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Lighthouse: ${{ github.event_name }} $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin lighthouse-history
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: reports/
+          retention-days: 30
+
+      - name: Fail on dead images
+        if: steps.record.outputs.failed_images != '0'
+        run: |
+          echo "::error::${{ steps.record.outputs.failed_images }} image(s) failed or never finished on the live site. See the job summary."
+          exit 1

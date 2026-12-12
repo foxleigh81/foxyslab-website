@@ -8,6 +8,7 @@ import { getProviderData } from "flags/next";
 import "./globals.css";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
+import { ImageMonitor } from "@/components/ImageMonitor";
 import {
   getOrganizationSchema,
   getWebsiteSchema,
@@ -144,6 +145,7 @@ export default async function RootLayout({
         <main id="main-content">{children}</main>
         <Footer />
         <FlagDefinitions definitions={definitions} />
+        <ImageMonitor />
       </body>
     </html>
   );

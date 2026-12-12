@@ -1,5 +1,11 @@
 /**
- * Remote image hosts allowed through next/image.
+ * Remote image hosts the site loads images from.
+ *
+ * The custom image loader (lib/image-loader.ts) means browsers fetch these
+ * directly rather than through next/image's optimiser, so every host here
+ * must also be in the CSP's img-src; lib/__tests__/csp.test.ts checks that.
+ * The list is still passed to next.config.ts's `remotePatterns`, so the
+ * default loader would keep working if it were ever switched back.
  *
  * This lives here rather than inline in next.config.ts so tests can assert
  * against the real list instead of a copy that would quietly drift out of date.
@@ -20,6 +26,8 @@ export interface RemoteImagePattern {
 
 export const REMOTE_IMAGE_PATTERNS: RemoteImagePattern[] = [
   { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" },
+  // WebP thumbnails, which lib/image-loader.ts uses.
+  { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi_webp/**" },
   { protocol: "https", hostname: "img.youtube.com", pathname: "/vi/**" },
   // Fourthwall's older asset host. Kept alongside imgproxy: some assets still
   // reference it, and it may be served from either during a migration.

@@ -1,16 +1,25 @@
 import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 import { REMOTE_IMAGE_PATTERNS } from "./lib/image-hosts";
+import { DEVICE_SIZES, IMAGE_SIZES } from "./lib/image-sizes.mjs";
 import { shortLinkRedirects } from "./lib/short-links";
 
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   images: {
-    // Defined in lib/image-hosts.ts so tests can assert against the real list.
+    // No on-request resizing: Vercel's optimiser returned HTTP 402 for every
+    // uncached size once its monthly allowance ran out. The loader points
+    // each image at a file that already exists; see lib/image-sizes.mjs.
+    loader: "custom",
+    loaderFile: "./lib/image-loader.ts",
+    // Only widths that scripts/generate-image-sizes.mjs has generated.
+    imageSizes: IMAGE_SIZES,
+    deviceSizes: DEVICE_SIZES,
+    // Unused by the custom loader, but kept so the default loader would
+    // still work if it's ever switched back. The same hosts must be in the
+    // CSP's img-src, since browsers now fetch them directly.
     remotePatterns: REMOTE_IMAGE_PATTERNS,
-    formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 60,
   },
   eslint: {
     dirs: ["app", "components", "lib", "hooks"],
@@ -34,7 +43,7 @@ const nextConfig: NextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              "default-src 'self'; img-src 'self' https://i.ytimg.com https://img.youtube.com https://cdn.fourthwall.com https://www.googletagmanager.com data:; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com https://browser.sentry-cdn.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://www.youtube.com https://www.googleapis.com https://storefront-api.fourthwall.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.ingest.de.sentry.io; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com; media-src 'self';",
+              "default-src 'self'; img-src 'self' https://i.ytimg.com https://img.youtube.com https://cdn.fourthwall.com https://imgproxy.fourthwall.dev https://www.googletagmanager.com data:; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com https://browser.sentry-cdn.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://www.youtube.com https://www.googleapis.com https://storefront-api.fourthwall.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.ingest.de.sentry.io; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com; media-src 'self';",
           },
           {
             key: "X-Frame-Options",

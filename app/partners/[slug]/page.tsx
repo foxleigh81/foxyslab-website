@@ -83,6 +83,8 @@ export default async function PartnerPage({ params }: PageProps) {
           src={partner.logo}
           alt={`${partner.name} logo`}
           fill
+          // SVGs scale themselves; only raster logos have sized copies.
+          unoptimized={partner.logo.endsWith(".svg")}
           sizes="(max-width: 768px) 80vw, 400px"
           className={styles.logo}
           priority
