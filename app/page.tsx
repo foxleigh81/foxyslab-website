@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { preload } from "react-dom";
 import Link from "next/link";
 import { VideoCard } from "@/components/VideoCard";
 import { Newsletter } from "@/components/Newsletter";
@@ -8,6 +9,7 @@ import { TransparentVideo } from "@/components/TransparentVideo";
 import { getLatestVideos } from "@/lib/youtube";
 import { getProducts } from "@/lib/fourthwall";
 import { getArticleSlugsByVideoId } from "@/lib/blog";
+import { heroBackdropSrcSet } from "@/lib/hero-backdrop.mjs";
 import { showNewsletter } from "@/lib/feature-flags";
 import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/site.config";
@@ -32,6 +34,17 @@ const labCoatClips = Array.from(
 export const revalidate = 3600;
 
 export default async function Home() {
+  // Hoisted into <head>, so the LCP image starts downloading before the body
+  // is parsed. `type` makes browsers without AVIF skip it rather than fetch a
+  // file they can't use; they find the WebP in the <picture> instead.
+  preload("/images/backdrop/backdrop-1920.avif", {
+    as: "image",
+    imageSrcSet: heroBackdropSrcSet("avif"),
+    imageSizes: "100vw",
+    fetchPriority: "high",
+    type: "image/avif",
+  });
+
   const [videosResult, productsResult, articleSlugByVideoId] =
     await Promise.all([
       getLatestVideos(6),
@@ -46,15 +59,31 @@ export default async function Home() {
     <>
       {/* Hero Section */}
       <section className={`${styles.hero} home-hero`}>
-        {/* Decorative, so no alt text — the tint above it comes from .hero::after. */}
-        <Image
-          src="/images/backdrop.webp"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className={styles.heroBackdrop}
-        />
+        {/*
+         * Decorative, so no alt text — the tint above it comes from .hero::after.
+         *
+         * Pre-generated widths (scripts/generate-hero-backdrop.mjs), not
+         * `next/image`. Resizing this on demand made the LCP image depend on
+         * Next's image optimiser, and a stalled first encode left one width
+         * hanging for the life of the server. The page's `load` event then
+         * never fired, which timed out every WebKit homepage test in CI.
+         */}
+        <picture>
+          <source
+            type="image/avif"
+            srcSet={heroBackdropSrcSet("avif")}
+            sizes="100vw"
+          />
+          <img
+            src="/images/backdrop/backdrop-1920.webp"
+            srcSet={heroBackdropSrcSet("webp")}
+            sizes="100vw"
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            className={styles.heroBackdrop}
+          />
+        </picture>
 
         {/* Two-column Content */}
         <div className={styles.heroContent}>

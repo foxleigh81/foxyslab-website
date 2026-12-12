@@ -16,11 +16,18 @@
 /*
  * The backdrop was a CSS `background-image`, which made it the LCP element and
  * the slowest thing on the page: a background can't be discovered until the
- * stylesheet has been fetched and parsed, and it can't carry `priority` or a
- * `srcset`. As a real image it is preloaded, served at the viewport's width,
- * and negotiated down to AVIF instead of always shipping the 3840px WebP.
+ * stylesheet has been fetched and parsed, and it can't carry a `srcset`. As a
+ * real image it is preloaded, served at the viewport's width, and served as
+ * AVIF where supported instead of always shipping the 3840px WebP.
+ *
+ * It fills the hero the way `next/image`'s `fill` did, which it no longer
+ * uses (see app/page.tsx).
  */
 .heroBackdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center;
   z-index: 0;
