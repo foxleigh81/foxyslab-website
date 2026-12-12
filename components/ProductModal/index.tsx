@@ -103,10 +103,12 @@ export function ProductModal({ product, onClose }: ProductModalProps) {
         </button>
 
         <div className={styles.imageWrap}>
+          {/* Fourthwall serves each image at one signed width; nothing to resize. */}
           <Image
             src={product.image}
             alt={product.name}
             fill
+            unoptimized
             className={styles.image}
             sizes="(max-width: 768px) 90vw, 500px"
           />

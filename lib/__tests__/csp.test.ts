@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { REMOTE_IMAGE_PATTERNS } from "../image-hosts";
 
 /**
  * Guards the Content-Security-Policy directives that third-party integrations
@@ -52,6 +53,15 @@ describe("content security policy", () => {
 
   it("allows blob workers, which Session Replay uses to compress", () => {
     expect(directive("worker-src")).toContain("blob:");
+  });
+
+  it("allows every remote image host, since browsers now fetch them directly", () => {
+    // The custom image loader (lib/image-loader.ts) skips Vercel's optimiser,
+    // so remote images load straight from their host. A host missing here
+    // blanks those images with nothing but a console message.
+    for (const { hostname } of REMOTE_IMAGE_PATTERNS) {
+      expect(directive("img-src")).toContain(`https://${hostname}`);
+    }
   });
 
   it("still restricts the defaults it is meant to restrict", () => {

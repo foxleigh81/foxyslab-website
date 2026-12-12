@@ -32,9 +32,11 @@ export function ShopPreview({ products }: ShopPreviewProps) {
           >
             {image && (
               <div className={styles.imageWrap}>
+                {/* Fourthwall serves each image at one signed width; nothing to resize. */}
                 <Image
                   src={image.url}
                   alt={product.name}
+                  unoptimized
                   width={image.width}
                   height={image.height}
                   className={styles.image}

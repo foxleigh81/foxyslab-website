@@ -46,6 +46,8 @@ public/lab-coat-clips/*.webp
 
 # generated blog assets (synced from content/blog/ at build time)
 public/images/blog/
+# Pre-sized copies of local images, made by scripts/generate-image-sizes.mjs
+public/_sized/
 
 # Sentry Config File
 .env.sentry-build-plugin
