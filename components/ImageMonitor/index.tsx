@@ -174,11 +174,30 @@ export function ImageMonitor() {
       loadingSince = next;
     };
 
+    // Browsers can suspend timers entirely in the background (iOS does when
+    // switching apps), so no check may run while hidden to notice it. Restart
+    // every clock whenever visibility or connectivity changes, or the page
+    // comes back from the back/forward cache, rather than relying on that.
+    const restartClocks = () => {
+      loadingSince = new Map();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) restartClocks();
+    };
+    document.addEventListener("visibilitychange", restartClocks);
+    window.addEventListener("online", restartClocks);
+    window.addEventListener("offline", restartClocks);
+    window.addEventListener("pageshow", onPageShow);
+
     check();
     const interval = window.setInterval(check, CHECK_INTERVAL_MS);
 
     return () => {
       window.removeEventListener("error", onError, true);
+      document.removeEventListener("visibilitychange", restartClocks);
+      window.removeEventListener("online", restartClocks);
+      window.removeEventListener("offline", restartClocks);
+      window.removeEventListener("pageshow", onPageShow);
       window.clearInterval(interval);
     };
     // Re-run on client-side navigation: each page view gets its own check.

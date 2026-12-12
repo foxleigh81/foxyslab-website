@@ -181,6 +181,35 @@ describe("ImageMonitor", () => {
     );
   });
 
+  it("restarts stall clocks when the tab returns, even if no check ran while hidden", () => {
+    // Simulates a browser that suspended timers in the background: the tab
+    // was hidden and shown again between two checks, so no check saw it.
+    addImage("/images/hangs.webp", { complete: false, naturalWidth: 0 });
+    render(<ImageMonitor />);
+    vi.advanceTimersByTime(STALL_TIMEOUT_MS - CHECK_INTERVAL_MS);
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(CHECK_INTERVAL_MS);
+    expect(captureMessage).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(STALL_TIMEOUT_MS);
+    expect(captureMessage).toHaveBeenCalledWith(
+      "Image stalled: /images/hangs.webp",
+      expect.anything()
+    );
+  });
+
+  it("restarts stall clocks when the connection comes back", () => {
+    addImage("/images/hangs.webp", { complete: false, naturalWidth: 0 });
+    render(<ImageMonitor />);
+    vi.advanceTimersByTime(STALL_TIMEOUT_MS - CHECK_INTERVAL_MS);
+
+    window.dispatchEvent(new Event("online"));
+    vi.advanceTimersByTime(CHECK_INTERVAL_MS);
+
+    expect(captureMessage).not.toHaveBeenCalled();
+  });
+
   it("still reports failures in a hidden tab, since images load there too", () => {
     hidden = true;
     render(<ImageMonitor />);
