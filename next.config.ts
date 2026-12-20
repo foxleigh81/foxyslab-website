@@ -5,7 +5,14 @@ import { DEVICE_SIZES, IMAGE_SIZES } from "./lib/image-sizes.mjs";
 import { shortLinkRedirects } from "./lib/short-links";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // CI validates the site with fixtures but does not ship an image, so copying
+  // the entire standalone tree only consumes CI disk and adds no coverage.
+  output:
+    process.env.CI === "1" &&
+    process.env.YOUTUBE_TEST_FIXTURES === "1" &&
+    !process.env.VERCEL
+      ? undefined
+      : "standalone",
   poweredByHeader: false,
   images: {
     // No on-request resizing: Vercel's optimiser returned HTTP 402 for every
