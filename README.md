@@ -15,18 +15,18 @@ it into `main`.
 
 ## Latest results
 
-Recorded Sat, 26 Dec 2026 13:03:22 GMT. The number in brackets is the
+Recorded Sun, 27 Dec 2026 13:17:03 GMT. The number in brackets is the
 change in performance score since the previous run.
 
 | Device | Page | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT | Failed images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| desktop | `/` | 99 | 100 | 100 | 100 | 830 ms | 0 | 22 ms | 0 |
-| desktop | `/about` | 100 (+12) | 100 | 100 | 100 | 538 ms | 0 | 4 ms | 0 |
-| desktop | `/blog` | 99 (-1) | 100 | 100 | 100 | 942 ms | 0 | 8 ms | 0 |
-| desktop | `/enquiries` | 99 (-1) | 100 | 100 | 100 | 843 ms | 0 | 7 ms | 0 |
-| desktop | `/videos` | 74 (+12) | 100 | 100 | 100 | 1.2 s | 0.926 | 7 ms | 0 |
-| mobile | `/` | 68 (+11) | 100 | 100 | 100 | 11.8 s | 0 | 304 ms | 0 |
-| mobile | `/about` | 89 (+22) | 100 | 100 | 100 | 2.4 s | 0 | 356 ms | 0 |
-| mobile | `/blog` | 88 (+3) | 100 | 100 | 100 | 2.5 s | 0 | 391 ms | 0 |
-| mobile | `/enquiries` | 88 (+1) | 100 | 100 | 100 | 2.6 s | 0 | 369 ms | 0 |
-| mobile | `/videos` | 53 (-1) | 100 | 100 | 100 | 5.4 s | 0.511 | 284 ms | 0 |
+| desktop | `/` | 100 (+1) | 100 | 100 | 100 | 648 ms | 0 | 6 ms | 0 |
+| desktop | `/about` | 100 | 100 | 100 | 100 | 657 ms | 0 | 2 ms | 0 |
+| desktop | `/blog` | 100 (+1) | 100 | 100 | 100 | 628 ms | 0 | 0 ms | 0 |
+| desktop | `/enquiries` | 100 (+1) | 100 | 100 | 100 | 633 ms | 0 | 1 ms | 0 |
+| desktop | `/videos` | 72 (-2) | 100 | 100 | 100 | 1.4 s | 0.926 | 0 ms | 0 |
+| mobile | `/` | 92 (+24) | 100 | 100 | 100 | 2.7 s | 0 | 239 ms | 0 |
+| mobile | `/about` | 91 (+2) | 100 | 100 | 100 | 2.6 s | 0 | 284 ms | 0 |
+| mobile | `/blog` | 93 (+5) | 100 | 100 | 100 | 2.6 s | 0 | 239 ms | 0 |
+| mobile | `/enquiries` | 91 (+3) | 100 | 100 | 100 | 2.6 s | 0 | 274 ms | 0 |
+| mobile | `/videos` | 57 (+4) | 100 | 100 | 100 | 5.4 s | 0.511 | 136 ms | 0 |
